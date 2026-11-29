@@ -26,6 +26,8 @@ final class AutoKey: NSObject, NSApplicationDelegate {
     var targetApp: NSRunningApplication?     // while running: the chosen app, or nil = whatever is in front
     var clicks: [CGMouseButton] = []         // while running: the mouse buttons in use
     var pressed = false                      // Hold mode: is everything held down right now?
+    var hotkeyMonitor: Any?                  // listens for the toggle key in other apps
+    var permissionTimer: Timer?
     let source = CGEventSource(stateID: .hidSystemState)
     var running: Bool { timer != nil }
 
@@ -107,11 +109,19 @@ final class AutoKey: NSObject, NSApplicationDelegate {
 
         // Accessibility access is needed to send input and to hear the hotkey inside other apps.
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-
         _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in self.keyPressedHere(event) }
-        _ = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == self.hotkey.code && !event.isARepeat { self.toggle() }
+        checkPermission()
+        permissionTimer = repeating(every: 1, #selector(checkPermission))
+    }
+
+    /// Notices when Accessibility access is granted (no reopen needed), then listens for the toggle key in other apps.
+    @objc func checkPermission() {
+        if isTrusted() && hotkeyMonitor == nil {
+            hotkeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
+                if event.keyCode == self.hotkey.code && !event.isARepeat { self.toggle() }
+            }
         }
+        if status.stringValue != statusText() { refresh() }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -150,7 +160,7 @@ final class AutoKey: NSObject, NSApplicationDelegate {
     func statusText() -> String {
         if recording === setHotkey { return "Press your toggle key…" }
         if recording != nil { return "Press the keys to send, then click Done" }
-        if !isTrusted() { return "Grant Accessibility access, then reopen" }
+        if !isTrusted() { return "Turn on AutoKey in Accessibility settings" }
         if running { return "Running → \(targetApp?.localizedName ?? "front app") · Mac stays awake" }
         if keys.isEmpty && chosenButtons.isEmpty { return "Choose keys or mouse buttons" }
         return "Stopped"

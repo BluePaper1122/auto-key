@@ -18,8 +18,12 @@ open AutoKey.app
 ```
 
 Either way, macOS then asks for **Accessibility** access. Turn AutoKey on under
-**System Settings → Privacy & Security → Accessibility**, then quit and reopen AutoKey.
+**System Settings → Privacy & Security → Accessibility**. AutoKey notices within a second.
 (If macOS also asks about **Input Monitoring**, allow that too.)
+
+**Still says to turn on Accessibility, even though it's on?** That entry belongs to an older build.
+Select AutoKey in that list, click **−** to remove it, then open AutoKey again and turn it back on.
+(`sh build.sh` now clears old entries for you.)
 
 ## Use
 
@@ -39,7 +43,6 @@ Press the toggle key to start and again to stop. It works from any app.
 - Some games ignore input while they're in the background. If your game only reacts while it's in front, keep it in front, or tell me and we'll add a fallback.
 - While it's running, the screen won't sleep, dim, lock or show the screen saver. Keep the lid open (a MacBook sleeps when the lid closes) and plug in for long sessions.
 - Modifier keys (Shift, Ctrl, Option, ⌘) can't be held.
-- If you rebuild the app, remove AutoKey from the Accessibility list and add it again.
 
 ## Tests and CI/CD
 

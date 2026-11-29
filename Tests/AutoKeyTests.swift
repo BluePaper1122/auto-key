@@ -233,6 +233,12 @@ struct Sent: Equatable { let input: String; let down: Bool; let isRepeat: Bool; 
         locked.toggle()
         check(!locked.running && sent.isEmpty, "won't start without Accessibility permission")
         check(locked.status.stringValue.contains("Accessibility"), "says which permission is missing")
+        locked.isTrusted = { true }               // you switch it on in System Settings…
+        locked.checkPermission()
+        check(locked.status.stringValue == "Stopped", "…and AutoKey notices right away, no reopen needed")
+        locked.toggle()
+        check(locked.running, "then it starts normally")
+        locked.toggle()
     }
 
     static func changingKeysMidRun() {

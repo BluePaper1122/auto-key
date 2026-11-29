@@ -22,4 +22,9 @@ cat > AutoKey.app/Contents/Info.plist <<'EOF'
 EOF
 
 codesign --force --sign - AutoKey.app
-echo "Built AutoKey.app — double-click it to open."
+
+# A rebuilt app no longer matches its old Accessibility entry (it stays switched on but stops working),
+# so clear it. macOS asks again the next time AutoKey opens.
+tccutil reset Accessibility com.bluepaper1122.autokey >/dev/null 2>&1 || true
+
+echo "Built AutoKey.app — open it and turn it on when macOS asks for Accessibility access."
