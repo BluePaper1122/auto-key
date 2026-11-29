@@ -1,8 +1,9 @@
-// AutoKey tests. No real keys are pressed: key events are captured instead of sent.
+// AutoKey tests. Nothing real gets pressed: key and mouse events are captured instead of sent.
 // Run with: sh test.sh   (GitHub Actions also runs them on every push)
 import Cocoa
 
-struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool }
+/// One captured event, e.g. input "key 49" (Space) or "mouse 0" (left button); pid nil = sent to the front app.
+struct Sent: Equatable { let input: String; let down: Bool; let isRepeat: Bool; let pid: pid_t? }
 
 @main @MainActor enum Tests {
     static var sent: [Sent] = []
@@ -14,6 +15,11 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         holdMode()
         tapMode()
         tapSpeedInput()
+        mouseTaps()
+        mouseHold()
+        sendToChosenApp()
+        sendToList()
+        neverTypesIntoItself()
         choosingKeys()
         choosingToggleKey()
         toggleKey()
@@ -33,7 +39,7 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         print("Defaults")
         let app = makeApp()
         app.refresh()
-        check(app.keys.map(\.name) == ["Space", "W"], "default keys are Space + W")
+        check(app.keys.map(\.name) == ["Space", "W"] && app.chosenButtons.isEmpty, "default keys are Space + W, no mouse buttons")
         check(app.hotkey.name == "F6", "default toggle key is F6")
         check(!app.running && app.startButton.title == "Start (F6)", "starts stopped, button shows the toggle key")
         check(!app.interval.isEnabled, "tap speed is greyed out in Hold mode")
@@ -44,14 +50,14 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         let app = makeApp()
         app.toggle()
         check(app.running && app.startButton.title == "Stop (F6)", "starts")
-        check(sent == [Sent(code: 49, down: true, isRepeat: false), Sent(code: 13, down: true, isRepeat: false)],
-              "presses Space and W right away")
+        check(sent == [Sent(input: "key 49", down: true, isRepeat: false, pid: nil),
+                       Sent(input: "key 13", down: true, isRepeat: false, pid: nil)], "presses Space and W right away")
         wait(0.3)
         let repeats = sent.filter(\.isRepeat).count
         check(repeats >= 3, "keeps them held while running (\(repeats) 'still held' events in 0.3 s)")
         check(!sent.contains { !$0.down }, "never lets go while running")
         app.toggle()
-        check(!app.running && heldKeys().isEmpty, "stops and lets go of every key")
+        check(!app.running && held().isEmpty, "stops and lets go of every key")
         let count = sent.count
         wait(0.2)
         check(sent.count == count, "sends nothing after stopping")
@@ -68,14 +74,8 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         let count = sent.count
         wait(0.2)
         check(sent.count == count, "sends nothing after stopping (no half-finished taps)")
-        for key in app.keys {
-            let events = sent.filter { $0.code == key.code }
-            let taps = events.filter(\.down).count
-            check(taps >= 5, "\(key.name) is tapped repeatedly (\(taps) taps in 0.5 s at 40 ms)")
-            check(zip(events, events.dropFirst()).allSatisfy { !($0.down && $1.down) },
-                  "\(key.name) is let go before every next tap")
-        }
-        check(heldKeys().isEmpty, "nothing is left held down")
+        for input in ["key 49", "key 13"] { checkTaps(input, atLeast: 5) }
+        check(held().isEmpty, "nothing is left held down")
         check(!sent.contains(where: \.isRepeat), "never sends 'still held' events")
     }
 
@@ -91,6 +91,88 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
                   "\"\(typed)\" becomes \(expected) ms")
             app.toggle()
         }
+    }
+
+    static func mouseTaps() {
+        print("Mouse clicks")
+        let app = makeApp()
+        app.keys = []
+        app.mouse.setSelected(true, forSegment: 0)    // Left
+        app.mouse.setSelected(true, forSegment: 2)    // Middle
+        app.mode.selectedSegment = 1
+        app.interval.stringValue = "40"
+        app.toggle()
+        check(app.running, "starts with only mouse buttons chosen")
+        wait(0.4)
+        app.mouse.setSelected(false, forSegment: 0)   // changing the choice mid-run…
+        app.toggle()
+        wait(0.1)
+        checkTaps("mouse 0", atLeast: 4)
+        checkTaps("mouse 2", atLeast: 4)
+        check(!sent.contains { $0.input == "mouse 1" }, "right button untouched")
+        check(held().isEmpty, "…still leaves no button stuck down")
+    }
+
+    static func mouseHold() {
+        print("Mouse hold")
+        let app = makeApp()
+        app.mouse.setSelected(true, forSegment: 1)    // Right
+        app.toggle()
+        wait(0.2)
+        let right = sent.filter { $0.input == "mouse 1" }
+        check(right.count == 1 && right[0].down, "right button is pressed once and held down")
+        app.toggle()
+        check(held().isEmpty, "and let go when stopped")
+    }
+
+    static func sendToChosenApp() {
+        print("Send to a chosen app")
+        let app = makeApp()
+        app.sendTo.addItem(withTitle: "Test app")
+        app.sendTo.lastItem?.representedObject = NSRunningApplication.current
+        app.sendTo.select(app.sendTo.lastItem)
+        app.mouse.setSelected(true, forSegment: 0)
+        app.toggle()
+        wait(0.1)
+        check(app.status.stringValue.hasPrefix("Running → "), "status shows where input is going")
+        app.toggle()
+        check(!sent.isEmpty && sent.allSatisfy { $0.pid == getpid() }, "every key and click goes straight to the chosen app")
+        check(held().isEmpty, "and is let go when stopped")
+        let front = makeApp()
+        front.toggle()
+        front.toggle()
+        check(!sent.isEmpty && sent.allSatisfy { $0.pid == nil }, "\"Front app\" sends to whatever is in front")
+    }
+
+    static func sendToList() {
+        print("Send-to list")
+        let app = makeApp()
+        app.reloadTargets()
+        check(app.sendTo.itemTitles.first == "Front app", "list starts with \"Front app\"")
+        let apps = app.sendTo.itemArray.compactMap { $0.representedObject as? NSRunningApplication }
+        check(!apps.contains { $0.processIdentifier == getpid() }, "AutoKey never lists itself")
+        guard app.sendTo.numberOfItems > 1 else { return }
+        app.sendTo.selectItem(at: 1)
+        let chosen = app.sendTo.titleOfSelectedItem
+        app.reloadTargets()
+        check(app.sendTo.titleOfSelectedItem == chosen, "keeps your choice when the list refreshes")
+    }
+
+    static func neverTypesIntoItself() {
+        print("AutoKey's own window")
+        let app = makeApp()
+        var autoKeyInFront = true
+        app.isSelfInFront = { autoKeyInFront }
+        app.toggle()
+        wait(0.15)
+        check(app.running && sent.isEmpty, "never presses keys into AutoKey's own window")
+        autoKeyInFront = false
+        wait(0.15)
+        check(held() == ["key 49", "key 13"], "starts holding as soon as you switch to another app")
+        autoKeyInFront = true
+        wait(0.15)
+        check(held().isEmpty, "lets go if you switch back to AutoKey")
+        app.toggle()
     }
 
     static func choosingKeys() {
@@ -128,7 +210,7 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         press(app, 97, "\u{F709}", isRepeat: true)
         check(app.running, "holding F6 down doesn't flicker on and off")
         press(app, 97, "\u{F709}")
-        check(!app.running && heldKeys().isEmpty, "F6 again stops and lets go")
+        check(!app.running && held().isEmpty, "F6 again stops and lets go")
         check(press(app, 7, "x") != nil && !app.running, "other keys pass through untouched")
     }
 
@@ -144,7 +226,8 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         let empty = makeApp()
         empty.keys = []
         empty.toggle()
-        check(!empty.running && sent.isEmpty && empty.status.stringValue == "Click Set to choose keys", "won't start with no keys")
+        check(!empty.running && sent.isEmpty && empty.status.stringValue == "Choose keys or mouse buttons",
+              "won't start with nothing chosen")
         let locked = makeApp()
         locked.isTrusted = { false }
         locked.toggle()
@@ -157,15 +240,16 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         let app = makeApp()
         app.toggle()
         app.record(app.setKeys)
-        check(!app.running && heldKeys().isEmpty, "clicking Set stops and lets go of the old keys")
+        check(!app.running && held().isEmpty, "clicking Set stops and lets go of the old keys")
     }
 
     static func quitting() {
         print("Quitting")
         let app = makeApp()
+        app.mouse.setSelected(true, forSegment: 0)
         app.toggle()
         app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
-        check(!app.running && heldKeys().isEmpty, "quitting while running never leaves keys stuck down")
+        check(!app.running && held().isEmpty, "quitting while running never leaves keys or buttons stuck down")
     }
 
     static func rapidToggling() {
@@ -174,9 +258,10 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
             let app = makeApp()
             app.mode.selectedSegment = segment
             app.interval.stringValue = "10"
+            app.mouse.setSelected(true, forSegment: 0)
             for _ in 0..<100 { app.toggle(); wait(0.003) }
             wait(0.1)
-            check(!app.running && heldKeys().isEmpty, "100 rapid on/off toggles in \(name) mode leave no key stuck")
+            check(!app.running && held().isEmpty, "100 rapid on/off toggles in \(name) mode leave nothing stuck")
         }
     }
 
@@ -198,15 +283,27 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         if !ok { failures += 1 }
     }
 
-    /// A fresh AutoKey that records key events instead of sending them, with permission granted.
+    /// Checks an input was tapped repeatedly and let go before every next tap.
+    static func checkTaps(_ input: String, atLeast minimum: Int) {
+        let events = sent.filter { $0.input == input }
+        let taps = events.filter(\.down).count
+        check(taps >= minimum, "\(input) is tapped repeatedly (\(taps) taps)")
+        check(zip(events, events.dropFirst()).allSatisfy { !($0.down && $1.down) }, "\(input) is let go before every next tap")
+    }
+
+    /// A fresh AutoKey that records events instead of sending them, with permission granted.
     static func makeApp() -> AutoKey {
         sent = []
         let app = AutoKey()
         app.isTrusted = { true }
-        app.sendEvent = { event in
-            Tests.sent.append(Sent(code: CGKeyCode(event.getIntegerValueField(.keyboardEventKeycode)),
-                                   down: event.type == .keyDown,
-                                   isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) == 1))
+        app.isSelfInFront = { false }
+        app.sendEvent = { event, pid in
+            let isKey = event.type == .keyDown || event.type == .keyUp
+            let downTypes: [CGEventType] = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+            let input = isKey ? "key \(event.getIntegerValueField(.keyboardEventKeycode))"
+                              : "mouse \(event.getIntegerValueField(.mouseEventButtonNumber))"
+            Tests.sent.append(Sent(input: input, down: downTypes.contains(event.type),
+                                   isRepeat: isKey && event.getIntegerValueField(.keyboardEventAutorepeat) == 1, pid: pid))
         }
         return app
     }
@@ -221,10 +318,10 @@ struct Sent: Equatable { let code: CGKeyCode; let down: Bool; let isRepeat: Bool
         return app.keyPressedHere(event)
     }
 
-    /// Keys that are down after replaying every captured event.
-    static func heldKeys() -> Set<CGKeyCode> {
-        var held = Set<CGKeyCode>()
-        for event in sent { if event.down { held.insert(event.code) } else { held.remove(event.code) } }
+    /// Inputs that are still down after replaying every captured event.
+    static func held() -> Set<String> {
+        var held = Set<String>()
+        for event in sent { if event.down { held.insert(event.input) } else { held.remove(event.input) } }
         return held
     }
 
