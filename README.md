@@ -14,6 +14,8 @@ Works on any Mac (Apple Silicon or Intel) with macOS 12 Monterey or newer.
    Close that message, go to **System Settings → Privacy & Security** (on macOS 12: **System Preferences → Security & Privacy**),
    scroll down and click **Open Anyway**. You only do this once.
 
+Updating or reinstalling? Do the [Accessibility fix](#accessibility-is-on-but-autokey-still-asks-for-it) below as well.
+
 **Or build it yourself:**
 
 ```sh
@@ -26,9 +28,22 @@ Either way, macOS then asks for **Accessibility** access. Turn AutoKey on under
 **System Settings → Privacy & Security → Accessibility**. AutoKey notices within a second.
 (If macOS also asks about **Input Monitoring**, allow that too.)
 
-**Still says to turn on Accessibility, even though it's on?** That entry belongs to an older version (this happens after you update or rebuild).
-Select AutoKey in that list, click **−** to remove it, then open AutoKey again and turn it back on.
-(`sh build.sh` now clears old entries for you.)
+### Accessibility is on, but AutoKey still asks for it (or does nothing)
+
+The switch belongs to an older copy of AutoKey. macOS ties the permission to one exact version of the app and keeps it
+even after you delete the app, so this happens after you **update, reinstall or rebuild**. To fix it:
+
+1. Quit AutoKey.
+2. Go to **System Settings → Privacy & Security → Accessibility**, select AutoKey and click **−**.
+3. Open AutoKey again and turn it on when macOS asks.
+
+Or run this in Terminal, then open AutoKey again:
+
+```sh
+tccutil reset Accessibility com.bluepaper1122.autokey
+```
+
+(`sh build.sh` does this for you when you build it yourself.)
 
 ## Use
 
