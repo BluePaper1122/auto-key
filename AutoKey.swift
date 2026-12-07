@@ -26,6 +26,7 @@ final class AutoKey: NSObject, NSApplicationDelegate {
     var targetApp: NSRunningApplication?     // while running: the chosen app, or nil = whatever is in front
     var clicks: [CGMouseButton] = []         // while running: the mouse buttons in use
     var pressed = false                      // Hold mode: is everything held down right now?
+    var tapHeld = false                      // Tap mode: is a tap pressed and waiting to be let go?
     var hotkeyMonitor: Any?                  // listens for the toggle key in other apps
     var permissionTimer: Timer?
     let source = CGEventSource(stateID: .hidSystemState)
@@ -246,6 +247,7 @@ final class AutoKey: NSObject, NSApplicationDelegate {
         NSObject.cancelPreviousPerformRequests(withTarget: self)   // drop any half-finished tap
         releaseAll()
         pressed = false
+        tapHeld = false
         clicks = []
         targetApp = nil
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
@@ -272,9 +274,22 @@ final class AutoKey: NSObject, NSApplicationDelegate {
     /// Tap mode: press everything, then let go a moment later.
     @objc func tapTick() {
         if paused { return }
+        // When the Mac is busy a tick can arrive before the last tap was let go. Let go first,
+        // so every press always gets its release (a key is never pressed twice in a row).
+        if tapHeld {
+            NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(endTap), object: nil)
+            endTap()
+        }
         pressAll()
+        tapHeld = true
         let pressLength = min(0.03, (timer?.timeInterval ?? 0.1) / 2)
-        perform(#selector(releaseAll), with: nil, afterDelay: pressLength, inModes: [.common])
+        perform(#selector(endTap), with: nil, afterDelay: pressLength, inModes: [.common])
+    }
+
+    /// Tap mode: the end of one tap.
+    @objc func endTap() {
+        releaseAll()
+        tapHeld = false
     }
 
     func pressAll() {

@@ -14,6 +14,7 @@ struct Sent: Equatable { let input: String; let down: Bool; let isRepeat: Bool; 
         defaults()
         holdMode()
         tapMode()
+        lateTicks()
         tapSpeedInput()
         mouseTaps()
         mouseHold()
@@ -77,6 +78,24 @@ struct Sent: Equatable { let input: String; let down: Bool; let isRepeat: Bool; 
         for input in ["key 49", "key 13"] { checkTaps(input, atLeast: 5) }
         check(held().isEmpty, "nothing is left held down")
         check(!sent.contains(where: \.isRepeat), "never sends 'still held' events")
+    }
+
+    static func lateTicks() {
+        print("Busy Mac (late timer ticks)")
+        let app = makeApp()
+        app.mode.selectedSegment = 1
+        app.interval.stringValue = "1000"     // the ticks below come from this test, not from the timer
+        app.mouse.setSelected(true, forSegment: 0)
+        app.toggle()
+        app.tapTick()
+        app.tapTick()                         // the next tick arrives before the first tap was let go…
+        app.tapTick()
+        app.toggle()
+        for input in ["key 49", "key 13", "mouse 0"] {
+            let presses = sent.filter { $0.input == input }.map(\.down)
+            check(presses == [true, false, true, false, true, false], "\(input) is still let go before every next press")
+        }
+        check(held().isEmpty, "nothing is left held down")
     }
 
     static func tapSpeedInput() {
@@ -286,7 +305,11 @@ struct Sent: Equatable { let input: String; let down: Bool; let isRepeat: Bool; 
 
     static func check(_ ok: Bool, _ what: String) {
         print(ok ? "  ✓ \(what)" : "  ✗ \(what)")
-        if !ok { failures += 1 }
+        if !ok {
+            failures += 1
+            // On GitHub, also list the failure on the run's summary page, so nobody has to dig through logs.
+            if ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" { print("::error title=Test failed::\(what)") }
+        }
     }
 
     /// Checks an input was tapped repeatedly and let go before every next tap.

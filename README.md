@@ -6,8 +6,13 @@ A tiny macOS app that **holds down** or **auto-taps** any keys and mouse buttons
 
 ## Get it
 
-**Download:** grab `AutoKey.zip` from [Releases](https://github.com/BluePaper1122/auto-key/releases), unzip it and open AutoKey.
-The first time, macOS says it can't verify the developer: go to **System Settings → Privacy & Security** and click **Open Anyway**.
+Works on any Mac (Apple Silicon or Intel) with macOS 12 Monterey or newer.
+
+1. **[Download AutoKey.zip](https://github.com/BluePaper1122/auto-key/releases/latest/download/AutoKey.zip)** and double-click it to unzip.
+2. Drag **AutoKey** into your **Applications** folder, then open it.
+3. The first time, macOS says it can't check AutoKey for malware, because it isn't from the App Store or a paid Apple developer account.
+   Close that message, go to **System Settings → Privacy & Security** (on macOS 12: **System Preferences → Security & Privacy**),
+   scroll down and click **Open Anyway**. You only do this once.
 
 **Or build it yourself:**
 
@@ -21,7 +26,7 @@ Either way, macOS then asks for **Accessibility** access. Turn AutoKey on under
 **System Settings → Privacy & Security → Accessibility**. AutoKey notices within a second.
 (If macOS also asks about **Input Monitoring**, allow that too.)
 
-**Still says to turn on Accessibility, even though it's on?** That entry belongs to an older build.
+**Still says to turn on Accessibility, even though it's on?** That entry belongs to an older version (this happens after you update or rebuild).
 Select AutoKey in that list, click **−** to remove it, then open AutoKey again and turn it back on.
 (`sh build.sh` now clears old entries for you.)
 
@@ -51,8 +56,10 @@ Press the toggle key to start and again to stop. It works from any app.
 Every push to GitHub runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 - **Lint** the shell scripts
-- **Unit tests** on macOS 15 and macOS 26: hold and tap timing, mouse buttons, sending to a chosen app, never typing into its own window, keys never left stuck down, choosing keys, the toggle key, bad input, rapid on/off, quitting mid-run, and the AFK keep-awake check
-- **Build**, then check the app bundle and its code signature
+- **Unit tests** on macOS 15 and macOS 26 (Apple Silicon) and macOS 15 (Intel): hold and tap timing, mouse buttons, sending to a chosen app, never typing into its own window, keys never left stuck down, choosing keys, the toggle key, bad input, rapid on/off, quitting mid-run, and the AFK keep-awake check
+- **Build**, then check the app bundle, its code signature, that it runs on both kinds of Mac, and that it opens on macOS 12+
 - **Smoke test**: the app launches and stays open, and it also builds from a folder with spaces in its name
+- Failed checks are listed on the run's summary page, so you don't need to open the logs
 
-**Release:** `git tag v1.0 && git push --tags` builds the app and attaches `AutoKey.zip` to a GitHub Release.
+**Release:** `git tag v1.0 && git push --tags` runs everything above, then builds the app for Apple Silicon and Intel,
+checks the zip and publishes it as a GitHub Release. The download link at the top always gets the newest release.

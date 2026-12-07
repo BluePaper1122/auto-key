@@ -1,14 +1,19 @@
 #!/bin/sh
-# Builds AutoKey.app from AutoKey.swift.   Usage: sh build.sh
+# Builds AutoKey.app from AutoKey.swift: one app for Apple Silicon and Intel Macs, macOS 12 or newer.
+# Usage: sh build.sh
 set -e
 cd "$(dirname "$0")" || exit 1
 
 xcode-select -p >/dev/null 2>&1 || { echo "First run: xcode-select --install   (then run this again)"; exit 1; }
 
-mkdir -p AutoKey.app/Contents/MacOS
-swiftc -O -parse-as-library AutoKey.swift -o AutoKey.app/Contents/MacOS/AutoKey
+# Build for both kinds of Mac, then join them into one "universal" app.
+mkdir -p .build AutoKey.app/Contents/MacOS
+for arch in arm64 x86_64; do
+    swiftc -O -parse-as-library -target "$arch-apple-macos12.0" AutoKey.swift -o ".build/AutoKey-$arch"
+done
+lipo -create .build/AutoKey-arm64 .build/AutoKey-x86_64 -output AutoKey.app/Contents/MacOS/AutoKey
 
-cat > AutoKey.app/Contents/Info.plist <<'EOF'
+cat > AutoKey.app/Contents/Info.plist <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -17,9 +22,10 @@ cat > AutoKey.app/Contents/Info.plist <<'EOF'
   <key>CFBundleExecutable</key><string>AutoKey</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
-EOF
+PLIST
 
 codesign --force --sign - AutoKey.app
 
