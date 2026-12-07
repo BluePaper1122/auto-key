@@ -1,6 +1,6 @@
 # AutoKey
 
-![CI](https://github.com/BluePaper1122/auto-key/actions/workflows/ci.yml/badge.svg)
+[CI](https://github.com/BluePaper1122/auto-key/actions/workflows/ci.yml/badge.svg)
 
 A tiny macOS app that **holds down** or **auto-taps** any keys and mouse buttons (Space, W, left/right/middle click…) and turns on/off with a hotkey. Think autoclicker, but for keys too. It can send to one chosen app while you use others, and it keeps your Mac awake while running, so it works while you're AFK.
 
